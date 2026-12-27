@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { EventsClientExtension, type EventSubscription } from '@modelcontextprotocol/client/ext/events';
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHttp } from '../src/http.js';
@@ -147,6 +148,19 @@ describe('over HTTP', () => {
     const guarded = await listen(createHttp({ token: 'secret' }));
     const response = await fetch(`${guarded}/mcp`, { method: 'POST', headers: { Authorization: 'Bearer wrong' } });
     expect(response.status).toBe(401);
+  });
+
+  it('delivers its skill, also to clients that only read resources', async () => {
+    const client = await connect(await listen(createHttp()), new EventsClientExtension());
+    const skills = new SkillsClient(client);
+    const { skill } = await skills.get('skill://scheduling/SKILL.md');
+    expect(skill.frontmatter.name).toBe('scheduling');
+    // read() checks the file against its published digest.
+    expect(await skills.read(skill)).toBeDefined();
+
+    expect(client.getInstructions()).toContain(skill.uri);
+    const { contents } = await client.readResource({ uri: skill.uri });
+    expect((contents[0] as { text: string }).text).toContain('# Scheduling with cron-mcp');
   });
 
   it('previews a schedule', async () => {

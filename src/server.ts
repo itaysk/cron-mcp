@@ -3,13 +3,14 @@ import type { EventsExtension } from '@modelcontextprotocol/server/ext/events';
 import { z } from 'zod';
 import { checkSchedule, CRON_EVENT, ONCE_EVENT, scheduleFields } from './events.js';
 import { formatLocal, parseSchedule } from './schedule.js';
+import { SKILL_URI, skills } from './skills.js';
 
 export function createServer(events: EventsExtension): McpServer {
   const server = new McpServer(
     { name: 'cron-mcp', version: '0.1.0' },
     {
-      extensions: [events],
-      instructions: `Subscribe to the ${CRON_EVENT} event to be woken on a cron schedule, or to ${ONCE_EVENT} to be woken once at a specific time. Check a cron expression with preview_schedule first.`,
+      extensions: [events, skills],
+      instructions: `Subscribe to the ${CRON_EVENT} event to be woken on a cron schedule, or to ${ONCE_EVENT} to be woken once at a specific time. Before you schedule anything, load the skill at ${SKILL_URI}, which explains when and how to use this server.`,
     },
   );
 

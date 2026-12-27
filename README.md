@@ -2,11 +2,12 @@
 
 An MCP server that wakes an agent on a cron schedule, or once at a time you choose. It is an experiment with [MCP events](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx), the beta extension that lets a client subscribe to things that happen on a server.
 
-It offers two events and a tool:
+It offers two events, a tool and a skill:
 
 - `cron.fired` fires on a cron schedule.
 - `cron.once` fires once, at a specific time.
 - `preview_schedule` lists the next times a cron expression fires.
+- `scheduling` teaches the agent when and how to use the rest.
 
 ## Try it in Claude Code
 
@@ -46,6 +47,10 @@ For example: `Subscribe to cron.once at 15:30 today, and then summarize what cha
 | `note` | Optional text, returned in the event |
 
 The event carries `scheduledAt`, `localTime` and `note`. Subscribing to a time that has passed is refused. If the time comes while the client is away, the event is delivered when the client resumes from its cursor.
+
+## The skill
+
+The server delivers [`scheduling`](skills/scheduling/SKILL.md) itself, through the [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview), so there is nothing else to install. In Claude Code it appears as `/cron:scheduling` if you added the server as `cron`. MCP skills [need version 2.1.331 or later](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers), and are off by default on Team and Enterprise plans until January 21, 2027. Clients without the extension can read the skill as the resource `skill://scheduling/SKILL.md`, which the server's instructions point to.
 
 ## Over HTTP
 
