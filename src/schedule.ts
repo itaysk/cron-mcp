@@ -43,6 +43,20 @@ export function parseSchedule(cron: string, timezone: string): Schedule {
   };
 }
 
+/**
+ * Reads a date and time such as "2026-12-28T09:00". Without a UTC offset it is
+ * local to `timezone`, which is then required: a guess would be hours off.
+ */
+export function parseMoment(at: string, timezone?: string): number {
+  if (timezone !== undefined) new Intl.DateTimeFormat('en', { timeZone: timezone });
+  if (timezone === undefined && !/(Z|[+-]\d{2}:?\d{2})$/i.test(at)) {
+    throw new Error(`"${at}" needs a timezone or a UTC offset`);
+  }
+  const moment = new Cron(at, { timezone: timezone ?? 'UTC', paused: true, allowPast: true }).getOnce();
+  if (moment === null) throw new Error(`"${at}" is not an ISO 8601 date and time`);
+  return moment.getTime();
+}
+
 /** For example "Monday, 28 December 2026 at 09:00 GMT+2". */
 export function formatLocal(time: number, timezone: string): string {
   return new Intl.DateTimeFormat('en-GB', {

@@ -36,12 +36,26 @@ async function connect(origin: string, events: EventsClientExtension, token?: st
   return client;
 }
 
+async function connectWithWebhook(): Promise<EventsClientExtension> {
+  let handle: ((request: Request) => Promise<Response>) | undefined;
+  const receiver = await listen(
+    createHttpServer(toNodeHandler({ fetch: (request) => handle!(request) })),
+  );
+  const events = new EventsClientExtension({ webhook: { url: `${receiver}/hook` } });
+  handle = events.createWebhookHandler();
+  const origin = await listen(createHttp({ token: 'secret', events: { trustedOrigins: [receiver] } }));
+  await connect(origin, events, 'secret');
+  return events;
+}
+
 async function first(subscription: EventSubscription) {
   for await (const event of subscription) return event;
   throw new Error('The subscription ended without an event');
 }
 
 // A cursor from the past makes a run due at once, so no test waits for the clock.
+// One-time events have a precision of one second.
+const fromNow = (ms: number) => new Date(Math.floor((Date.now() + ms) / 1000) * 1000).toISOString();
 const anHourAgo = () => new Date(Date.now() - 3_600_000).toISOString();
 const everyMinute = { name: 'cron.fired', arguments: { cron: '* * * * *', note: 'check the build' } };
 
@@ -78,19 +92,51 @@ describe('over HTTP', () => {
     });
   });
 
-  it('delivers by webhook to an authenticated client', async () => {
-    let handle: ((request: Request) => Promise<Response>) | undefined;
-    const receiver = await listen(
-      createHttpServer(toNodeHandler({ fetch: (request) => handle!(request) })),
-    );
-    const events = new EventsClientExtension({ webhook: { url: `${receiver}/hook` } });
-    handle = events.createWebhookHandler();
-    const origin = await listen(createHttp({ token: 'secret', events: { trustedOrigins: [receiver] } }));
-    await connect(origin, events, 'secret');
-
-    const subscription = await events.subscribe({ ...everyMinute, delivery: 'webhook', cursor: anHourAgo() });
+  it.each([
+    everyMinute,
+    { name: 'cron.once', arguments: { at: fromNow(-60_000), note: 'check the build' } },
+  ])('delivers $name by webhook to an authenticated client', async (request) => {
+    const events = await connectWithWebhook();
+    const subscription = await events.subscribe({ ...request, delivery: 'webhook', cursor: anHourAgo() });
     expect(subscription.deliveryMode).toBe('webhook');
     expect((await first(subscription)).data.note).toBe('check the build');
+  });
+
+  it.each(['poll', 'push'] as const)('delivers a one-time event by %s, once', async (delivery) => {
+    const events = new EventsClientExtension();
+    await connect(await listen(createHttp()), events);
+    const at = fromNow(2500);
+    const subscription = await events.subscribe({ name: 'cron.once', arguments: { at, note: 'stand up' }, delivery });
+    const received: unknown[] = [];
+    setTimeout(() => void subscription.cancel(), 5000);
+    for await (const event of subscription) {
+      expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(at));
+      received.push(event.data);
+    }
+    expect(received).toEqual([expect.objectContaining({ scheduledAt: at, note: 'stand up' })]);
+  }, 10_000);
+
+  it('delivers a one-time event that came due while the client was away', async () => {
+    const events = new EventsClientExtension();
+    await connect(await listen(createHttp()), events);
+    const at = fromNow(-60_000);
+    const event = await first(await events.subscribe({ name: 'cron.once', arguments: { at }, cursor: anHourAgo() }));
+    expect(event.data.scheduledAt).toBe(at);
+  });
+
+  it.each(['poll', 'push'] as const)('refuses a time that has passed, by %s', async (delivery) => {
+    const events = new EventsClientExtension();
+    await connect(await listen(createHttp()), events);
+    await expect(
+      events.subscribe({ name: 'cron.once', arguments: { at: '2020-01-01T00:00:00Z' }, delivery }),
+    ).rejects.toMatchObject({ kind: 'invalidParams' });
+  });
+
+  it('refuses a time that has passed, by webhook', async () => {
+    const events = await connectWithWebhook();
+    await expect(
+      events.subscribe({ name: 'cron.once', arguments: { at: '2020-01-01T00:00:00Z' }, delivery: 'webhook' }),
+    ).rejects.toMatchObject({ kind: 'invalidParams' });
   });
 
   it('offers no webhooks without a token, and rejects a wrong one', async () => {

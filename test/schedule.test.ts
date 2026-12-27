@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_BACKLOG, parseSchedule } from '../src/schedule.js';
+import { MAX_BACKLOG, parseMoment, parseSchedule } from '../src/schedule.js';
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (runs: number[]) => runs.map((run) => new Date(run).toISOString());
@@ -34,5 +34,25 @@ describe('parseSchedule', () => {
     expect(runs).toHaveLength(MAX_BACKLOG);
     expect(runs.at(-1)).toBe(until);
     expect(runs[0]).toBe(until - (MAX_BACKLOG - 1) * 60_000);
+  });
+});
+
+describe('parseMoment', () => {
+  it.each([
+    ['2027-07-01T09:00', 'Asia/Jerusalem', '2027-07-01T06:00:00.000Z'],
+    ['2027-07-01T09:00:00+02:00', undefined, '2027-07-01T07:00:00.000Z'],
+    ['2027-07-01T09:00:00Z', 'Asia/Jerusalem', '2027-07-01T09:00:00.000Z'],
+  ])('reads %s in %s', (when, timezone, expected) => {
+    expect(new Date(parseMoment(when, timezone)).toISOString()).toBe(expected);
+  });
+
+  it.each([
+    ['2027-07-01T09:00', undefined],
+    ['2027-02-30T09:00', 'UTC'],
+    ['2027-07-01T09:00', 'Mars/Olympus'],
+    ['0 9 * * *', 'UTC'],
+    ['tomorrow', 'UTC'],
+  ])('rejects %s in %s', (when, timezone) => {
+    expect(() => parseMoment(when, timezone)).toThrow();
   });
 });

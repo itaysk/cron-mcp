@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { EventsExtension } from '@modelcontextprotocol/server/ext/events';
 import { z } from 'zod';
-import { checkSchedule, CRON_EVENT, scheduleFields } from './events.js';
+import { checkSchedule, CRON_EVENT, ONCE_EVENT, scheduleFields } from './events.js';
 import { formatLocal, parseSchedule } from './schedule.js';
 
 export function createServer(events: EventsExtension): McpServer {
@@ -9,7 +9,7 @@ export function createServer(events: EventsExtension): McpServer {
     { name: 'cron-mcp', version: '0.1.0' },
     {
       extensions: [events],
-      instructions: `Subscribe to the ${CRON_EVENT} event to be woken on a cron schedule. Check an expression with preview_schedule first.`,
+      instructions: `Subscribe to the ${CRON_EVENT} event to be woken on a cron schedule, or to ${ONCE_EVENT} to be woken once at a specific time. Check a cron expression with preview_schedule first.`,
     },
   );
 
